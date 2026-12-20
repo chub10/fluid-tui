@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstring>
 #include <ftxui/ftxui.hpp>
 #include <vector>
 #include "miniaudio.h"
@@ -162,13 +163,31 @@ struct AudioContext {
     ma_decoder decoder;
     ma_pcm_rb ringBuffer;
     ma_device device;
+    bool isFinished = false;
 };
 
 const int FFT_SIZE = 1024;
 const int NUM_CHANNELS = 2;
 
 void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
-    //TODO
+    auto* ctx = static_cast<AudioContext*>(pDevice->pUserData);
+    float* output = static_cast<float*>(pOutput);
+
+    ma_uint64 framesRead = 0;
+    ma_decoder_read_pcm_frames(&ctx->decoder, output, frameCount, &framesRead);
+
+    // handle case where number of frames read is less than expected amount
+    if (framesRead < frameCount) {
+        ctx->isFinished = true;
+    }
+
+    // write frames to ring buffer
+    ma_uint32 framesToWrite = static_cast<ma_uint32>(framesRead);
+    void* pWriteBuffer = nullptr;
+    if (ma_pcm_rb_acquire_write(&ctx->ringBuffer, &framesToWrite, &pWriteBuffer) == MA_SUCCESS && framesToWrite > 0) {
+        std::memcpy(pWriteBuffer, output, framesToWrite * NUM_CHANNELS * sizeof(float));
+        ma_pcm_rb_commit_write(&ctx->ringBuffer, framesToWrite);
+    }
 }
 
 bool initAudioPlayer(std::string audioFile, AudioContext& ctx) {
