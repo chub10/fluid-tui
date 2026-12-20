@@ -1,6 +1,5 @@
 #include <cmath>
 #include <ftxui/ftxui.hpp>
-#include <random>
 #include <vector>
 
 using namespace ftxui;
@@ -18,6 +17,13 @@ class FluidSim {
         void update(float dt) {
             applyDivergence(dt);
             applyAdvection(dt);
+
+            // gradually remove density
+            for (auto& row : density) {
+                for (auto& i : row) {
+                    i *= 0.99f;
+                }
+            }
         }
 
         void addDensity(int x, int y, int radius) {
@@ -43,10 +49,12 @@ class FluidSim {
         }
 
         int screenToWorldX(int screenX, int screenWidth) {
-            return static_cast<float>(screenX) / screenWidth * NUM_X + 0.5f;
+            int result = static_cast<float>(screenX) / screenWidth * NUM_X + 0.5f;
+            return std::clamp(result, 0, NUM_X - 1);
         }
         int screenToWorldY(int screenY, int screenHeight) {
-            return static_cast<float>(screenY) / screenHeight * NUM_Y + 0.5f;
+            int result = static_cast<float>(screenY) / screenHeight * NUM_Y + 0.5f;
+            return std::clamp(result, 0, NUM_Y - 1);
         }
 
     private:
@@ -70,6 +78,9 @@ class FluidSim {
                 vx[NUM_X-1][i] = -vx[NUM_X-2][i];
                 vy[NUM_X-1][i] = -vx[NUM_X-2][i];
             }
+            // prevent bottom right corner from exploding
+            vx[NUM_X-1][NUM_Y-1] = 0;
+            vy[NUM_X-1][NUM_Y-1] = 0;
 
             // apply divergence to inner cells
             for (int i = 1; i < NUM_X - 1; i++) {
@@ -148,41 +159,43 @@ class FluidSim {
 
 int main() {
     FluidSim* fluidSim = new FluidSim();
+    bool isMouseDown = false;
+    float prevMouseX = 0.0f;
+    float prevMouseY = 0.0f;
+    int renderSize = 0;
 
     Box bounds;
     auto fluidRenderer = Renderer([&] {
         int numCellsX = std::max(0, bounds.x_max - bounds.x_min + 1);
         int numCellsY = std::max(0, bounds.y_max - bounds.y_min + 1);
-        int size = std::min(numCellsX, numCellsY * 2);
+        renderSize = std::min(numCellsX, numCellsY * 2);
 
         // force size to be even
-        size = (size / 2) * 2;
+        renderSize = (renderSize / 2) * 2;
 
         // clamp size
-        size = std::clamp(size, 10, 100);
+        renderSize = std::clamp(renderSize, 10, 100);
 
         // update simulation
         float dt = 1.0f / 60.0f; //TODO: replace with actual delta time
-
-        fluidSim->addDensity(50, 50, 2);
-        fluidSim->setVelocity(50, 50, 1000,1000);
         fluidSim->update(dt);
 
         // get color of each pixel
-        std::vector<std::vector<Color>> colors(size, std::vector<Color>(size, Color::Black));
-        for (int i = 0; i < size; i++) {
-            for (int j = 0; j < size; j++) {
-                int x = fluidSim->screenToWorldX(i, size);
-                int y = fluidSim->screenToWorldY(j, size);
-                colors[i][j] = Color::HSV(0, 50, fluidSim->getDensity(x, y) * 255);
+        std::vector<std::vector<Color>> colors(renderSize, std::vector<Color>(renderSize, Color::Black));
+        for (int i = 0; i < renderSize; i++) {
+            for (int j = 0; j < renderSize; j++) {
+                int x = fluidSim->screenToWorldX(i, renderSize);
+                int y = fluidSim->screenToWorldY(j, renderSize);
+                float d = fluidSim->getDensity(x, y);
+                colors[i][j] = Color::HSV(150, (1 - sqrtf(d)) * 255, sqrtf(d) * 255);
             }
         }
 
         // draw grid
         Elements rows;
-        for (int r = 0; r < size / 2; r++) {
+        for (int r = 0; r < renderSize / 2; r++) {
             Elements thisRow;
-            for (int c = 0; c < size; c++) {
+            for (int c = 0; c < renderSize; c++) {
                 thisRow.push_back(text("▀") | color(colors[c][r*2]) | bgcolor(colors[c][r*2+1]));
             }
             rows.push_back(hbox(std::move(thisRow)));
@@ -191,7 +204,35 @@ int main() {
         // continuous animation
         animation::RequestAnimationFrame();
 
-        return vbox(rows | center) | flex | reflect(bounds);
+        return vbox(rows) | flex | reflect(bounds);
+    });
+
+    fluidRenderer |= CatchEvent([&](Event event) {
+        if (!event.is_mouse()) return false;
+        const Mouse& m = event.mouse();
+        if (m.button == Mouse::Left) {
+
+            if (m.motion == Mouse::Pressed) {
+                isMouseDown = true;
+                return true;
+            }
+            if (m.motion == Mouse::Released) {
+                isMouseDown = false;
+                return true;
+            }
+        }
+        if (m.motion == Mouse::Moved && isMouseDown) {
+            int x = fluidSim->screenToWorldX(m.x, renderSize);
+            int y = fluidSim->screenToWorldX(m.y * 2, renderSize);
+            float velX = -(m.x - prevMouseX) * 5000;
+            float velY = -(m.y - prevMouseY) * 5000;
+            fluidSim->addDensity(x, y, 1);
+            fluidSim->setVelocity(x, y, velX, velY);
+            prevMouseX = m.x;
+            prevMouseY = m.y;
+            return true;
+        }
+        return false;
     });
 
     auto mainContent = Container::Horizontal({fluidRenderer});
