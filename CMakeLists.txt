@@ -13,7 +13,9 @@ FetchContent_MakeAvailable(ftxui)
 
 add_executable(a.out
     src/main.cpp
-    src/miniaudio.c
+    src/miniaudio/miniaudio.c
+    src/kiss_fft/kiss_fft.c
+    src/kiss_fft/kiss_fftr.c
 )
 
 FetchContent_MakeAvailable(ftxui)

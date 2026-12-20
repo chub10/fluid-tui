@@ -2,10 +2,12 @@
 #include <cstring>
 #include <ftxui/ftxui.hpp>
 #include <vector>
-#include "miniaudio.h"
+#include "miniaudio/miniaudio.h"
+#include "kiss_fft/kiss_fftr.h"
 
 using namespace ftxui;
 
+// TODO: move class into own file
 class FluidSim {
     public:
         const int NUM_X = 100;
@@ -159,6 +161,7 @@ class FluidSim {
         }
 };
 
+// TODO: move all audio related stuff into its own file
 struct AudioContext {
     ma_decoder decoder;
     ma_pcm_rb ringBuffer;
@@ -166,8 +169,25 @@ struct AudioContext {
     bool isFinished = false;
 };
 
-const int FFT_SIZE = 1024;
-const int NUM_CHANNELS = 2;
+namespace {
+    const int FFT_SIZE = 1024;
+    const int NUM_CHANNELS = 2;
+    const int NUM_FREQ_BANDS = 10;
+
+    std::vector<float> leftSampleWindow(FFT_SIZE, 0.0f);
+    std::vector<float> rightSampleWindow(FFT_SIZE, 0.0f);
+
+    kiss_fftr_cfg fftConfig = kiss_fftr_alloc(static_cast<int>(FFT_SIZE), 0, nullptr, nullptr);
+    std::vector<kiss_fft_scalar> fftLeftIn(FFT_SIZE, 0.0f);
+    std::vector<kiss_fft_scalar> fftRightIn(FFT_SIZE, 0.0f);
+    std::vector<kiss_fft_cpx> fftLeftOut(FFT_SIZE / 2 + 1);
+    std::vector<kiss_fft_cpx> fftRightOut(FFT_SIZE / 2 + 1);
+
+    std::vector<float> hann(FFT_SIZE);
+
+    std::vector<int> binStarts(NUM_FREQ_BANDS);
+    std::vector<int> binEnds(NUM_FREQ_BANDS);
+}
 
 void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
     auto* ctx = static_cast<AudioContext*>(pDevice->pUserData);
@@ -225,6 +245,65 @@ void uninitAudioPlayer(AudioContext& ctx) {
     ma_decoder_uninit(&ctx.decoder);
 }
 
+void initAudioProcessor() {
+    // precompute hann window
+    for (int i = 0; i < FFT_SIZE; ++i) {
+        hann[i] = 0.5f * (1.0f - std::cos(2.0f * static_cast<float>(std::numbers::pi) * i / (FFT_SIZE - 1)));
+    }
+
+    // precompute bin ranges for each frequency band
+    const int maxBin = FFT_SIZE / 2;
+    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
+        float bandLeft = static_cast<float>(i) / NUM_FREQ_BANDS;
+        float bandRight = static_cast<float>(i+1) / NUM_FREQ_BANDS;
+
+        // calculate indexes of bin bounds for current band
+        binStarts[i] = static_cast<int>(std::pow(maxBin, bandLeft));
+        binEnds[i] = std::max(binStarts[i]+1, static_cast<int>(std::pow(maxBin, bandRight)));
+
+        // clamp bins within valid range
+        binStarts[i] = std::min(binStarts[i], maxBin - 1);
+        binEnds[i] = std::min(binEnds[i], maxBin);
+    }
+}
+
+void processAudioData(AudioContext& ctx) {
+    ma_uint32 numFramesAvailable = ma_pcm_rb_available_read(&ctx.ringBuffer);
+    if (numFramesAvailable > 0) {
+
+        ma_uint32 toRead = std::min(numFramesAvailable, static_cast<ma_uint32>(FFT_SIZE));
+        void* pReadBuffer = nullptr;
+        if (ma_pcm_rb_acquire_read(&ctx.ringBuffer, &toRead, &pReadBuffer) == MA_SUCCESS && toRead > 0) {
+
+            // update sliding windows for sample data
+            const float* samples = static_cast<const float*>(pReadBuffer);
+
+            // Shift old samples out
+            std::memmove(leftSampleWindow.data(), leftSampleWindow.data() + toRead, (FFT_SIZE - toRead) * sizeof(float));
+            std::memmove(rightSampleWindow.data(), rightSampleWindow.data() + toRead, (FFT_SIZE - toRead) * sizeof(float));
+
+            // separate left and right channels
+            size_t offset = FFT_SIZE - toRead;
+            for (ma_uint32 i = 0; i < toRead; ++i) {
+                leftSampleWindow[offset + i]  = samples[i * 2];
+                rightSampleWindow[offset + i] = samples[i * 2 + 1];
+            }
+
+            ma_pcm_rb_commit_read(&ctx.ringBuffer, toRead);
+        }
+    }
+
+    // apply hann window to FFT inputs
+    for (int i = 0; i < FFT_SIZE; i++) {
+        fftLeftIn[i] = leftSampleWindow[i] * hann[i];
+        fftRightIn[i] = rightSampleWindow[i] * hann[i];
+    }
+
+    // run FFT on each channel
+    kiss_fftr(fftConfig, fftLeftIn.data(), fftLeftOut.data());
+    kiss_fftr(fftConfig, fftRightIn.data(), fftRightOut.data());
+}
+
 int main(int argc, char* argv[]) {
 
     if (argc < 2) {
@@ -235,6 +314,8 @@ int main(int argc, char* argv[]) {
     if (!initAudioPlayer(argv[1], ctx)) {
         return 1;
     }
+
+    initAudioProcessor();
 
     ma_device_start(&ctx.device);
 
@@ -326,7 +407,7 @@ int main(int argc, char* argv[]) {
     // main loop
     Loop loop(&screen, renderer);
     auto prevTime = std::chrono::steady_clock::now();
-    
+
     while(!loop.HasQuitted()) {
         // calculate delta time
         auto now = std::chrono::steady_clock::now();
