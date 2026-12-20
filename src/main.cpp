@@ -1,5 +1,21 @@
 #include <ftxui/ftxui.hpp>
+#include <vector>
 using namespace ftxui;
+
+class FluidSim {
+    public:
+        const int NUM_X = 100;
+        const int NUM_Y = 100;
+
+        FluidSim() :
+            vx(NUM_X, std::vector<float>(NUM_Y)),
+            vy(NUM_X, std::vector<float>(NUM_Y)),
+            density(NUM_X, std::vector<float>(NUM_Y)) {}
+    private:
+        std::vector<std::vector<float>> vx;
+        std::vector<std::vector<float>> vy;
+        std::vector<std::vector<float>> density;
+};
 
 int main() {
 
