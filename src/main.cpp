@@ -1,6 +1,7 @@
 #include <cmath>
 #include <ftxui/ftxui.hpp>
 #include <vector>
+
 using namespace ftxui;
 
 class FluidSim {
@@ -12,6 +13,41 @@ class FluidSim {
             vx(NUM_X, std::vector<float>(NUM_Y)),
             vy(NUM_X, std::vector<float>(NUM_Y)),
             density(NUM_X, std::vector<float>(NUM_Y)) {}
+
+        void update(float dt) {
+            applyDivergence(dt);
+            applyAdvection(dt);
+        }
+
+        void addDensity(int x, int y, int radius) {
+            for(int offsetX = -radius; offsetX <= radius; offsetX++) {
+                for (int offsetY = -radius; offsetY <= radius; offsetY++) {
+                    // ensure radius stays in bounds
+                    if (x + offsetX >= 0 && x + offsetX < NUM_X && y + offsetY >= 0 && y + offsetY < NUM_Y) {
+                        // add less to cells further from center
+                        float addAmount = std::max(0.0f, 1 - std::abs((float)offsetX / radius)/2 - std::abs((float)offsetY / radius)/2);
+                        density[x+offsetX][y+offsetY] = std::clamp(density[x+offsetX][y+offsetY] + addAmount, 0.0f, 1.0f);
+                    }
+                }
+            }
+        }
+
+        void setVelocity(int x, int y, int velX, int velY) {
+            vx[x][y] = velX;
+            vy[x][y] = velY;
+        }
+
+        float getDensity(int x, int y) {
+            return density[x][y];
+        }
+
+        int screenToWorldX(int screenX, int screenWidth) {
+            return static_cast<float>(screenX) / screenWidth * NUM_X + 0.5f;
+        }
+        int screenToWorldY(int screenY, int screenHeight) {
+            return static_cast<float>(screenY) / screenHeight * NUM_Y + 0.5f;
+        }
+
     private:
         std::vector<std::vector<float>> vx;
         std::vector<std::vector<float>> vy;
@@ -110,6 +146,7 @@ class FluidSim {
 };
 
 int main() {
+    FluidSim* fluidSim = new FluidSim();
 
     Box bounds;
     auto fluidRenderer = Renderer([&] {
@@ -123,8 +160,23 @@ int main() {
         // clamp size
         size = std::clamp(size, 10, 100);
 
+        // update simulation
+        float dt = 1.0f / 60.0f; //TODO: replace with actual delta time
+
+        fluidSim->addDensity(50, 50, 1);
+        fluidSim->setVelocity(50, 50, 100,100);
+        fluidSim->setVelocity(50, 40, -50,-100);
+        fluidSim->update(dt);
+
         // get color of each pixel
         std::vector<std::vector<Color>> colors(size, std::vector<Color>(size, Color::Black));
+        for (int i = 0; i < size; i++) {
+            for (int j = 0; j < size; j++) {
+                int x = fluidSim->screenToWorldX(i, size);
+                int y = fluidSim->screenToWorldY(j, size);
+                colors[i][j] = Color::HSV(0, 50, fluidSim->getDensity(x, y) * 255);
+            }
+        }
 
         // draw grid
         Elements rows;
@@ -135,6 +187,9 @@ int main() {
             }
             rows.push_back(hbox(std::move(thisRow)));
         }
+
+        // continuous animation
+        animation::RequestAnimationFrame();
 
         return vbox(rows | center) | flex | reflect(bounds);
     });
