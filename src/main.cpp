@@ -1,5 +1,6 @@
 #include <cmath>
 #include <ftxui/ftxui.hpp>
+#include <random>
 #include <vector>
 
 using namespace ftxui;
@@ -130,7 +131,7 @@ class FluidSim {
 
                     // get previous location of current cell
                     float x = static_cast<float>(i) - dt * thisVX;
-                    float y = static_cast<float>(j) - dt * thisVX;
+                    float y = static_cast<float>(j) - dt * thisVY;
 
                     newVX[i][j] = sampleField(x, y, vx);
                     newVY[i][j] = sampleField(x, y, vy);
@@ -163,9 +164,8 @@ int main() {
         // update simulation
         float dt = 1.0f / 60.0f; //TODO: replace with actual delta time
 
-        fluidSim->addDensity(50, 50, 1);
-        fluidSim->setVelocity(50, 50, 100,100);
-        fluidSim->setVelocity(50, 40, -50,-100);
+        fluidSim->addDensity(50, 50, 2);
+        fluidSim->setVelocity(50, 50, 1000,1000);
         fluidSim->update(dt);
 
         // get color of each pixel
