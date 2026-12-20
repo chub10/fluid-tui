@@ -1,6 +1,7 @@
 #include <cmath>
 #include <ftxui/ftxui.hpp>
 #include <vector>
+#include "miniaudio.h"
 
 using namespace ftxui;
 
@@ -157,7 +158,67 @@ class FluidSim {
         }
 };
 
-int main() {
+struct AudioContext {
+    ma_decoder decoder;
+    ma_pcm_rb ringBuffer;
+    ma_device device;
+};
+
+const int FFT_SIZE = 1024;
+const int NUM_CHANNELS = 2;
+
+void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
+    //TODO
+}
+
+bool initAudioPlayer(std::string audioFile, AudioContext& ctx) {
+    // configure decoder
+    ma_decoder_config decConfig = ma_decoder_config_init(ma_format_f32, NUM_CHANNELS, 44100);
+    if (ma_decoder_init_file(audioFile.c_str(), &decConfig, &ctx.decoder) != MA_SUCCESS) {
+        return false;
+    }
+
+    // set up ring buffer
+    if (ma_pcm_rb_init(ma_format_f32, NUM_CHANNELS, FFT_SIZE * 4, nullptr, nullptr, &ctx.ringBuffer) != MA_SUCCESS) {
+        ma_decoder_uninit(&ctx.decoder);
+        return false;
+    }
+
+    // set device options
+    ma_device_config devConfig = ma_device_config_init(ma_device_type_playback);
+    devConfig.playback.format = ma_format_f32;
+    devConfig.playback.channels = NUM_CHANNELS;
+    devConfig.sampleRate = 44100;
+    devConfig.dataCallback = dataCallback;
+    devConfig.pUserData = &ctx;
+
+    // initialize device
+    if (ma_device_init(nullptr, &devConfig, &ctx.device) != MA_SUCCESS) {
+        return false;
+    }
+
+    return true;
+}
+
+void uninitAudioPlayer(AudioContext& ctx) {
+    ma_device_uninit(&ctx.device);
+    ma_pcm_rb_uninit(&ctx.ringBuffer);
+    ma_decoder_uninit(&ctx.decoder);
+}
+
+int main(int argc, char* argv[]) {
+
+    if (argc < 2) {
+        return 1;
+    }
+
+    AudioContext ctx;
+    if (!initAudioPlayer(argv[1], ctx)) {
+        return 1;
+    }
+
+    ma_device_start(&ctx.device);
+
     FluidSim* fluidSim = new FluidSim();
     bool isMouseDown = false;
     float prevMouseX = 0.0f;
@@ -242,5 +303,6 @@ int main() {
     auto screen = ScreenInteractive::Fullscreen();
     screen.Loop(renderer);
 
+    uninitAudioPlayer(ctx);
     return 0;
 }

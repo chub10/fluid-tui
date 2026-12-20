@@ -11,7 +11,10 @@ FetchContent_Declare(ftxui
 )
 FetchContent_MakeAvailable(ftxui)
 
-add_executable(a.out src/main.cpp)
+add_executable(a.out
+    src/main.cpp
+    src/miniaudio.c
+)
 
 FetchContent_MakeAvailable(ftxui)
 target_link_libraries(a.out PRIVATE
