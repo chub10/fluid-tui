@@ -1,3 +1,4 @@
+#include <cmath>
 #include <ftxui/ftxui.hpp>
 #include <vector>
 using namespace ftxui;
@@ -49,6 +50,62 @@ class FluidSim {
                     vy[i][j+1] -= diff;
                 }
             }
+        }
+
+        float sampleField(float x, float y, const std::vector<std::vector<float>>& field) {
+            // get dimensions of field
+            const int fieldWidth = field.size();
+            const int fieldHeight = field[0].size();
+
+            // clamp coordinates to valid indices
+            x = std::clamp(x, 0.0f, static_cast<float>(fieldWidth-1));
+            y = std::clamp(y, 0.0f, static_cast<float>(fieldHeight-1));
+
+            // get field indices surrounding the point
+            const int left = std::max(0, static_cast<int>(std::floor(x)));
+            const int right = std::min(left + 1, fieldWidth - 1);
+            const int top = std::max(0, static_cast<int>(std::floor(y)));
+            const int bottom = std::min(top + 1, fieldHeight - 1);
+
+            // get weights in each direction
+            const float rightWeight = x - left;
+            const float leftWeight = 1.0f - rightWeight;
+            const float bottomWeight = y - top;
+            const float topWeight = 1.0f - bottomWeight;
+
+            // return weighted average of surrounding cells
+            return field[left][top] * leftWeight * topWeight +
+                field[right][top] * rightWeight * topWeight +
+                field[left][bottom] * leftWeight * bottomWeight +
+                field[right][bottom] * rightWeight * bottomWeight;
+        }
+
+        void applyAdvection(float dt) {
+            // track updates values in separate arrays
+            std::vector<std::vector<float>> newVX(NUM_X, std::vector<float>(NUM_Y));
+            std::vector<std::vector<float>> newVY(NUM_X, std::vector<float>(NUM_Y));
+            std::vector<std::vector<float>> newDensity(NUM_X, std::vector<float>(NUM_Y));
+
+            for (int i = 0; i < NUM_X; i++) {
+                for (int j = 0; j < NUM_Y; j++) {
+                    // get current cell's velocity
+                    float thisVX = vx[i][j];
+                    float thisVY = vy[i][j];
+
+                    // get previous location of current cell
+                    float x = static_cast<float>(i) - dt * thisVX;
+                    float y = static_cast<float>(j) - dt * thisVX;
+
+                    newVX[i][j] = sampleField(x, y, vx);
+                    newVY[i][j] = sampleField(x, y, vy);
+                    newDensity[i][j] = sampleField(x, y, density);
+                }
+            }
+
+            // copy updated values to original arrays
+            vx = newVX;
+            vy = newVY;
+            density = newDensity;
         }
 };
 
