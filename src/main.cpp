@@ -256,10 +256,6 @@ int main(int argc, char* argv[]) {
         // clamp size
         renderSize = std::clamp(renderSize, 10, 100);
 
-        // update simulation
-        float dt = 1.0f / 60.0f; //TODO: replace with actual delta time
-        fluidSim->update(dt);
-
         // get color of each pixel
         std::vector<std::vector<Color>> colors(renderSize, std::vector<Color>(renderSize, Color::Black));
         for (int i = 0; i < renderSize; i++) {
@@ -281,12 +277,10 @@ int main(int argc, char* argv[]) {
             rows.push_back(hbox(std::move(thisRow)));
         }
 
-        // continuous animation
-        animation::RequestAnimationFrame();
-
         return vbox(rows) | flex | reflect(bounds);
     });
 
+    // mouse interaction
     fluidRenderer |= CatchEvent([&](Event event) {
         if (!event.is_mouse()) return false;
         const Mouse& m = event.mouse();
@@ -318,9 +312,36 @@ int main(int argc, char* argv[]) {
     auto mainContent = Container::Horizontal({fluidRenderer});
 
     auto renderer = Renderer(mainContent, [&] { return mainContent->Render(); });
-
     auto screen = ScreenInteractive::Fullscreen();
-    screen.Loop(renderer);
+
+    // quit keybind
+    renderer |= CatchEvent([&](Event event) {
+        if (event == Event::Character('q') || event == Event::Escape) {
+            screen.Exit();
+            return true;
+        }
+        return false;
+    });
+
+    // main loop
+    Loop loop(&screen, renderer);
+    auto prevTime = std::chrono::steady_clock::now();
+    
+    while(!loop.HasQuitted()) {
+        // calculate delta time
+        auto now = std::chrono::steady_clock::now();
+        std::chrono::duration<double> timeElapsed = now - prevTime;
+        prevTime = now;
+        float dt = timeElapsed.count();
+
+        // update simulation
+        fluidSim->update(dt);
+
+        screen.RequestAnimationFrame();
+        loop.RunOnce();
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
 
     uninitAudioPlayer(ctx);
     return 0;
