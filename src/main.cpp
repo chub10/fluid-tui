@@ -15,6 +15,41 @@ class FluidSim {
         std::vector<std::vector<float>> vx;
         std::vector<std::vector<float>> vy;
         std::vector<std::vector<float>> density;
+
+        void applyDivergence(float dt) {
+            // manually set velocities of border cells
+            // top and bottom
+            for (int i = 0; i < NUM_X; i++) {
+                vx[i][0] = -vx[i][1];
+                vy[i][0] = -vy[i][1];
+                vx[i][NUM_Y-1] = -vx[i][NUM_Y-2];
+                vy[i][NUM_Y-1] = -vy[i][NUM_Y-2];
+            }
+            // left and right
+            for (int i = 0; i < NUM_Y; i++) {
+                vx[0][i] = -vx[1][i];
+                vy[0][i] = -vx[1][i];
+                vx[NUM_X-1][i] = -vx[NUM_X-2][i];
+                vy[NUM_X-1][i] = -vx[NUM_X-2][i];
+            }
+
+            // apply divergence to inner cells
+            for (int i = 1; i < NUM_X - 1; i++) {
+                for (int j = 1; j < NUM_Y; j++) {
+                    float divergence = 0;
+                    divergence -= vx[i-1][j];
+                    divergence += vx[i+1][j];
+                    divergence -= vy[i][j-1];
+                    divergence += vy[i][j+1];
+                    float diff = divergence / 4.0f;
+                    diff *= 1.9;
+                    vx[i-1][j] += diff;
+                    vx[i+1][j] -= diff;
+                    vy[i][j-1] += diff;
+                    vy[i][j+1] -= diff;
+                }
+            }
+        }
 };
 
 int main() {
