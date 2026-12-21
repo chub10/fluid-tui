@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio_utils.hpp"
+#include <random>
 
 class FluidSim {
     public:
@@ -15,7 +16,7 @@ class FluidSim {
 
         void addVelocity(int x, int y, int velX, int velY, int radius);
 
-        void reactToAudio(const AudioData& data);
+        void reactToAudio(const AudioData& data, std::mt19937& gen);
 
         float getDensity(int x, int y);
 

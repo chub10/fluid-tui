@@ -30,6 +30,10 @@ int main(int argc, char* argv[]) {
     float prevMouseY = 0.0f;
     int renderSize = 0;
 
+    // initialize random number generator
+    std::random_device rd;
+    std::mt19937 gen(rd());
+
     Box bounds;
     auto fluidRenderer = Renderer([&] {
         int numCellsX = std::max(0, bounds.x_max - bounds.x_min + 1);
@@ -126,7 +130,7 @@ int main(int argc, char* argv[]) {
         processAudioData(ctx, audioData);
 
         // update simulation
-        fluidSim->reactToAudio(audioData);
+        fluidSim->reactToAudio(audioData, gen);
         fluidSim->update(dt);
 
         screen.RequestAnimationFrame();

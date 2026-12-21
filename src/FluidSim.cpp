@@ -2,11 +2,6 @@
 #include <algorithm>
 #include <random>
 
-// random number generator
-std::random_device rd;
-std::mt19937 gen(rd());
-std::uniform_real_distribution<float> dist(0.0f, 1.0f);
-
 FluidSim::FluidSim() :
     vx(NUM_X, std::vector<float>(NUM_Y)),
     vy(NUM_X, std::vector<float>(NUM_Y)),
@@ -60,7 +55,9 @@ void FluidSim::addVelocity(int x, int y, int velX, int velY, int radius) {
     }
 }
 
-void FluidSim::reactToAudio(const AudioData& data) {
+void FluidSim::reactToAudio(const AudioData& data, std::mt19937& gen) {
+    std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+
     float totalPower = 0.0f;
     for (int i = 0; i < data.NUM_FREQ_BANDS; i++) {
         totalPower += data.leftBands[i] + data.rightBands[i];
