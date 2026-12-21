@@ -9,6 +9,24 @@
 
 using namespace ftxui;
 
+struct AudioData {
+    int NUM_FREQ_BANDS;
+
+    std::vector<kiss_fft_cpx> fftLeftOut;
+    std::vector<kiss_fft_cpx> fftRightOut;
+
+    std::vector<float> leftBands;
+    std::vector<float> rightBands;
+
+    std::vector<float> stereoWidth;
+    std::vector<float> panning;
+};
+
+// random number generator
+std::random_device rd;
+std::mt19937 gen(rd());
+std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+
 // TODO: move class into own file
 class FluidSim {
     public:
@@ -64,6 +82,44 @@ class FluidSim {
                         vy[x+offsetX][y+offsetY] += velY * weight;
                     }
                 }
+            }
+        }
+
+        void reactToAudio(const AudioData& data) {
+            float totalPower = 0.0f;
+            for (int i = 0; i < data.NUM_FREQ_BANDS; i++) {
+                totalPower += data.leftBands[i] + data.rightBands[i];
+            }
+            for (int i = 0; i < data.NUM_FREQ_BANDS; i++) {
+                float width = data.stereoWidth[i];
+                float pan = data.panning[i];
+                float power = data.leftBands[i] + data.rightBands[i] * 200;
+                if (i < 2) {
+                    power *= 2;
+                }
+                float speed = power;
+                float density = power / 100.0f;
+                if (i < 2 && power > 200) {
+                    density *= 10;
+                }
+                float angle = dist(gen) * 2 * std::numbers::pi;
+
+                int x = NUM_X / 2;
+                x += pan * NUM_X;
+                x += NUM_X * (dist(gen) * 2 - 1) * width * 0.5;
+                int y = static_cast<float>(NUM_Y) / data.NUM_FREQ_BANDS * i - 5;
+                y = NUM_Y - 1 - y;
+                y += static_cast<int>(dist(gen) * 10 - 5);
+
+                // clamp x and y to valid range
+                x = std::clamp(x, 0, NUM_X - 1);
+                y = std::clamp(y, 0, NUM_Y - 1);
+
+                float velX = cos(angle) * speed;
+                float velY = sin(angle) * speed;
+
+                addDensity(x, y, density, 1);
+                addVelocity(x, y, velX, velY, totalPower * 0.5f);
             }
         }
 
@@ -195,12 +251,6 @@ class FluidSim {
 };
 
 // TODO: move all audio related stuff into its own file
-struct AudioContext {
-    ma_decoder decoder;
-    ma_pcm_rb ringBuffer;
-    ma_device device;
-    bool isFinished = false;
-};
 
 namespace {
     const int FFT_SIZE = 1024;
@@ -213,20 +263,21 @@ namespace {
     kiss_fftr_cfg fftConfig = kiss_fftr_alloc(static_cast<int>(FFT_SIZE), 0, nullptr, nullptr);
     std::vector<kiss_fft_scalar> fftLeftIn(FFT_SIZE, 0.0f);
     std::vector<kiss_fft_scalar> fftRightIn(FFT_SIZE, 0.0f);
-    std::vector<kiss_fft_cpx> fftLeftOut(FFT_SIZE / 2 + 1);
-    std::vector<kiss_fft_cpx> fftRightOut(FFT_SIZE / 2 + 1);
 
     std::vector<float> hann(FFT_SIZE);
 
     std::vector<int> binStarts(NUM_FREQ_BANDS);
     std::vector<int> binEnds(NUM_FREQ_BANDS);
 
-    std::vector<float> leftBands(NUM_FREQ_BANDS, 0.0f);
-    std::vector<float> rightBands(NUM_FREQ_BANDS, 0.0f);
-
-    std::vector<float> stereoWidth(NUM_FREQ_BANDS);
-    std::vector<float> panning(NUM_FREQ_BANDS);
 }
+
+struct AudioContext {
+    ma_decoder decoder;
+    ma_pcm_rb ringBuffer;
+    ma_device device;
+    bool isFinished = false;
+};
+
 
 void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
     auto* ctx = static_cast<AudioContext*>(pDevice->pUserData);
@@ -284,7 +335,7 @@ void uninitAudioPlayer(AudioContext& ctx) {
     ma_decoder_uninit(&ctx.decoder);
 }
 
-void initAudioProcessor() {
+void initAudioData(AudioData& data) {
     // precompute hann window
     for (int i = 0; i < FFT_SIZE; ++i) {
         hann[i] = 0.5f * (1.0f - std::cos(2.0f * static_cast<float>(std::numbers::pi) * i / (FFT_SIZE - 1)));
@@ -304,6 +355,18 @@ void initAudioProcessor() {
         binStarts[i] = std::min(binStarts[i], maxBin - 1);
         binEnds[i] = std::min(binEnds[i], maxBin);
     }
+
+    // initialize audio data struct
+    data.NUM_FREQ_BANDS = NUM_FREQ_BANDS;
+
+    data.fftLeftOut.resize(FFT_SIZE / 2 + 1);
+    data.fftRightOut.resize(FFT_SIZE / 2 + 1);
+
+    data.leftBands.resize(NUM_FREQ_BANDS, 0.0f);
+    data.rightBands.resize(NUM_FREQ_BANDS, 0.0f);
+
+    data.stereoWidth.resize(NUM_FREQ_BANDS);
+    data.panning.resize(NUM_FREQ_BANDS);
 }
 
 void updateFreqBands(std::vector<float>& result, const std::vector<kiss_fft_cpx>& fftData, const std::vector<int>& binStarts, const std::vector<int>& binEnds) {
@@ -353,7 +416,7 @@ void getPanning(std::vector<float>& result, const std::vector<float>& leftBands,
     }
 }
 
-void processAudioData(AudioContext& ctx) {
+void processAudioData(AudioContext& ctx, AudioData& data) {
     ma_uint32 numFramesAvailable = ma_pcm_rb_available_read(&ctx.ringBuffer);
     if (numFramesAvailable > 0) {
 
@@ -386,57 +449,16 @@ void processAudioData(AudioContext& ctx) {
     }
 
     // run FFT on each channel
-    kiss_fftr(fftConfig, fftLeftIn.data(), fftLeftOut.data());
-    kiss_fftr(fftConfig, fftRightIn.data(), fftRightOut.data());
+    kiss_fftr(fftConfig, fftLeftIn.data(), data.fftLeftOut.data());
+    kiss_fftr(fftConfig, fftRightIn.data(), data.fftRightOut.data());
 
-    updateFreqBands(leftBands, fftLeftOut, binStarts, binEnds);
-    updateFreqBands(rightBands, fftRightOut, binStarts, binEnds);
-    getStereoWidth(stereoWidth, fftLeftOut, fftRightOut, binStarts, binEnds);
-    getPanning(panning, leftBands, rightBands);
+    updateFreqBands(data.leftBands, data.fftLeftOut, binStarts, binEnds);
+    updateFreqBands(data.rightBands, data.fftRightOut, binStarts, binEnds);
+    getStereoWidth(data.stereoWidth, data.fftLeftOut, data.fftRightOut, binStarts, binEnds);
+    getPanning(data.panning, data.leftBands, data.rightBands);
 }
 
-// random number generator
-std::random_device rd;
-std::mt19937 gen(rd());
-std::uniform_real_distribution<float> dist(0.0f, 1.0f);
 
-void reactToAudio(FluidSim& sim) {
-    float totalPower = 0.0f;
-    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
-        totalPower += leftBands[i] + rightBands[i];
-    }
-    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
-        float width = stereoWidth[i];
-        float pan = panning[i];
-        float power = leftBands[i] + rightBands[i] * 200;
-        if (i < 2) {
-            power *= 2;
-        }
-        float speed = power;
-        float density = power / 100.0f;
-        if (i < 2 && power > 200) {
-            density *= 10;
-        }
-        float angle = dist(gen) * 2 * std::numbers::pi;
-
-        int x = sim.NUM_X / 2;
-        x += pan * sim.NUM_X;
-        x += sim.NUM_X * (dist(gen) * 2 - 1) * width * 0.5;
-        int y = static_cast<float>(sim.NUM_Y) / NUM_FREQ_BANDS * i - 5;
-        y = sim.NUM_Y - 1 - y;
-        y += static_cast<int>(dist(gen) * 10 - 5);
-
-        // clamp x and y to valid range
-        x = std::clamp(x, 0, sim.NUM_X - 1);
-        y = std::clamp(y, 0, sim.NUM_Y - 1);
-
-        float velX = cos(angle) * speed;
-        float velY = sin(angle) * speed;
-
-        sim.addDensity(x, y, density, 1);
-        sim.addVelocity(x, y, velX, velY, totalPower * 0.5f);
-    }
-}
 
 int main(int argc, char* argv[]) {
 
@@ -449,7 +471,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    initAudioProcessor();
+    AudioData audioData;
+    initAudioData(audioData);
 
     ma_device_start(&ctx.device);
 
@@ -552,10 +575,10 @@ int main(int argc, char* argv[]) {
         prevTime = now;
         float dt = timeElapsed.count();
 
-        processAudioData(ctx);
+        processAudioData(ctx, audioData);
 
         // update simulation
-        reactToAudio(*fluidSim);
+        fluidSim->reactToAudio(audioData);
         fluidSim->update(dt);
 
         screen.RequestAnimationFrame();
