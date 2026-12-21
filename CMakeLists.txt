@@ -17,6 +17,7 @@ add_executable(a.out
     src/kiss_fft/kiss_fft.c
     src/kiss_fft/kiss_fftr.c
     src/audio_utils.cpp
+    src/FluidSim.cpp
 )
 
 FetchContent_MakeAvailable(ftxui)

@@ -1,0 +1,39 @@
+#pragma once
+
+#include "audio_utils.hpp"
+
+class FluidSim {
+    public:
+        const int NUM_X = 100;
+        const int NUM_Y = 100;
+
+        FluidSim();
+
+        void update(float dt);
+
+        void addDensity(int x, int y, float strength, int radius);
+
+        void addVelocity(int x, int y, int velX, int velY, int radius);
+
+        void reactToAudio(const AudioData& data);
+
+        float getDensity(int x, int y);
+
+        float getLifetime(int x, int y);
+
+        int screenToWorldX(int screenX, int screenWidth);
+
+        int screenToWorldY(int screenY, int screenHeight);
+
+    private:
+        std::vector<std::vector<float>> vx;
+        std::vector<std::vector<float>> vy;
+        std::vector<std::vector<float>> density;
+        std::vector<std::vector<float>> lifetime;
+
+        void applyDivergence();
+
+        float sampleField(float x, float y, const std::vector<std::vector<float>>& field);
+
+        void applyAdvection(float dt);
+};
