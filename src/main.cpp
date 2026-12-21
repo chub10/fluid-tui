@@ -28,7 +28,7 @@ class FluidSim {
             // gradually remove density
             for (auto& row : density) {
                 for (auto& i : row) {
-                    i *= 0.8f;
+                    i *= std::max(0.0f, 1.0f - (7.0f * dt));
                 }
             }
         }
