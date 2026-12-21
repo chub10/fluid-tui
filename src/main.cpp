@@ -190,6 +190,8 @@ namespace {
 
     std::vector<float> leftBands(NUM_FREQ_BANDS, 0.0f);
     std::vector<float> rightBands(NUM_FREQ_BANDS, 0.0f);
+
+    std::vector<float> stereoWidth(NUM_FREQ_BANDS);
 }
 
 void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
@@ -286,6 +288,27 @@ void updateFreqBands(std::vector<float>& result, const std::vector<kiss_fft_cpx>
         db = std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f);
 
         result[i] = db;
+    }
+}
+
+void getStereoWidth(std::vector<float>& result, const std::vector<kiss_fft_cpx>& fftLeft, const std::vector<kiss_fft_cpx>& fftRight, const std::vector<int>& binStarts, const std::vector<int>& binEnds) {
+    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
+        float midEnergy = 0.0f;
+        float sideEnergy = 0.0f;
+
+        for (int j = binStarts[i]; j < binEnds[i]; j++) {
+            kiss_fft_cpx thisMid;
+            kiss_fft_cpx thisSide;
+            thisMid.r = (fftLeft[j].r + fftRight[j].r) * 0.5f;
+            thisMid.i = (fftLeft[j].i + fftRight[j].i) * 0.5f;
+            thisSide.r = (fftLeft[j].r - fftRight[j].r) * 0.5f;
+            thisSide.i = (fftLeft[j].i - fftRight[j].i) * 0.5f;
+            midEnergy += thisMid.r*thisMid.r + thisMid.i*thisMid.i;
+            sideEnergy += thisSide.r*thisSide.r + thisSide.i*thisSide.i;
+        }
+
+        result[i] = sqrtf(sideEnergy) / (sqrtf(sideEnergy) + sqrtf(midEnergy) + 0.1f);
+        result[i] = powf(result[i], 0.5);
     }
 }
 
