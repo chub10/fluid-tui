@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <ftxui/ftxui.hpp>
+#include <random>
 #include <vector>
 #include "miniaudio/miniaudio.h"
 #include "kiss_fft/kiss_fftr.h"
@@ -19,38 +21,46 @@ class FluidSim {
             density(NUM_X, std::vector<float>(NUM_Y)) {}
 
         void update(float dt) {
-            applyDivergence(dt);
+            applyDivergence();
             applyAdvection(dt);
 
             // gradually remove density
             for (auto& row : density) {
                 for (auto& i : row) {
-                    i *= 0.9f;
+                    i *= 0.8f;
                 }
             }
         }
 
-        void addDensity(int x, int y, int radius, int strength) {
-            if (radius > 0) {
-                for(int offsetX = -radius; offsetX <= radius; offsetX++) {
-                    for (int offsetY = -radius; offsetY <= radius; offsetY++) {
-                        // ensure radius stays in bounds
-                        if (x + offsetX >= 0 && x + offsetX < NUM_X && y + offsetY >= 0 && y + offsetY < NUM_Y) {
-                            // add less to cells further from center
-                            float addAmount = std::max(0.0f, 1 - std::abs((float)offsetX / radius)/2 - std::abs((float)offsetY / radius)/2) * strength;
-                            density[x+offsetX][y+offsetY] = std::clamp(density[x+offsetX][y+offsetY] + addAmount, 0.0f, 1.0f);
-                        }
+        void addDensity(int x, int y, float strength, int radius) {
+            radius = std::max(1, radius);
+            const int maxDist = radius * 3;
+            for(int offsetX = -maxDist; offsetX <= maxDist; offsetX++) {
+                for (int offsetY = -maxDist; offsetY <= maxDist; offsetY++) {
+                    // ensure radius stays in bounds
+                    if (x + offsetX >= 0 && x + offsetX < NUM_X && y + offsetY >= 0 && y + offsetY < NUM_Y) {
+                        // add less to cells further from center
+                        float weight = exp(-(offsetX*offsetX + offsetY*offsetY) / (2 * radius*radius));
+                        density[x+offsetX][y+offsetY] += strength * weight;
                     }
                 }
             }
-            else {
-                density[x][y] = std::clamp(density[x][y] + strength, 0.0f, 1.0f);
-            }
         }
 
-        void setVelocity(int x, int y, int velX, int velY) {
-            vx[x][y] = velX;
-            vy[x][y] = velY;
+        void addVelocity(int x, int y, int velX, int velY, int radius) {
+            radius = std::max(1, radius);
+            const int maxDist = radius * 3;
+            for(int offsetX = -maxDist; offsetX <= maxDist; offsetX++) {
+                for (int offsetY = -maxDist; offsetY <= maxDist; offsetY++) {
+                    // ensure radius stays in bounds
+                    if (x + offsetX >= 0 && x + offsetX < NUM_X && y + offsetY >= 0 && y + offsetY < NUM_Y) {
+                        // add less to cells further from center
+                        float weight = exp(-(offsetX*offsetX + offsetY*offsetY) / (2 * radius*radius));
+                        vx[x+offsetX][y+offsetY] += velX * weight;
+                        vy[x+offsetX][y+offsetY] += velY * weight;
+                    }
+                }
+            }
         }
 
         float getDensity(int x, int y) {
@@ -71,7 +81,7 @@ class FluidSim {
         std::vector<std::vector<float>> vy;
         std::vector<std::vector<float>> density;
 
-        void applyDivergence(float dt) {
+        void applyDivergence() {
             // manually set velocities of border cells
             // top and bottom
             for (int i = 0; i < NUM_X; i++) {
@@ -87,7 +97,13 @@ class FluidSim {
                 vx[NUM_X-1][i] = -vx[NUM_X-2][i];
                 vy[NUM_X-1][i] = -vx[NUM_X-2][i];
             }
-            // prevent bottom right corner from exploding
+            // prevent corners from exploding
+            vx[0][0] = 0;
+            vy[0][0] = 0;
+            vx[0][NUM_Y-1] = 0;
+            vy[0][NUM_Y-1] = 0;
+            vx[NUM_X-1][0] = 0;
+            vy[NUM_X-1][0] = 0;
             vx[NUM_X-1][NUM_Y-1] = 0;
             vy[NUM_X-1][NUM_Y-1] = 0;
 
@@ -138,7 +154,7 @@ class FluidSim {
         }
 
         void applyAdvection(float dt) {
-            // track updates values in separate arrays
+            // track updated values in separate arrays
             std::vector<std::vector<float>> newVX(NUM_X, std::vector<float>(NUM_Y));
             std::vector<std::vector<float>> newVY(NUM_X, std::vector<float>(NUM_Y));
             std::vector<std::vector<float>> newDensity(NUM_X, std::vector<float>(NUM_Y));
@@ -358,15 +374,40 @@ void processAudioData(AudioContext& ctx) {
     getStereoWidth(stereoWidth, fftLeftOut, fftRightOut, binStarts, binEnds);
 }
 
+// random number generator
+std::random_device rd;
+std::mt19937 gen(rd());
+std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+
 void reactToAudio(FluidSim& sim) {
     for (int i = 0; i < NUM_FREQ_BANDS; i++) {
-        int x = stereoWidth[i] * sim.NUM_X;
-        int y = i * sim.NUM_Y / NUM_FREQ_BANDS;
-        float velX = 5000;
-        float velY = 5000;
-        float d = (leftBands[i] + rightBands[i]) * 2;
-        sim.addDensity(x, y, 0, d);
-        sim.setVelocity(x, y, velX, velY);
+        float width = stereoWidth[i];
+        float power = leftBands[i] + rightBands[i] * 200;
+        if (i < 2) {
+            power *= 2;
+        }
+        float speed = power;
+        float density = power / 100.0f;
+        if (i < 2 && power > 200) {
+            density *= 10;
+        }
+        float angle = dist(gen) * 2 * std::numbers::pi;
+
+        int x = sim.NUM_X / 2;
+        x += sim.NUM_X * (dist(gen) * 2 - 1) * width * 0.5;
+        int y = static_cast<float>(sim.NUM_Y) / NUM_FREQ_BANDS * i - 5;
+        y = sim.NUM_Y - 1 - y;
+        y += static_cast<int>(dist(gen) * 10 - 5);
+
+        // clamp x and y to valid range
+        x = std::clamp(x, 0, sim.NUM_X - 1);
+        y = std::clamp(y, 0, sim.NUM_Y - 1);
+
+        float velX = cos(angle) * speed;
+        float velY = sin(angle) * speed;
+
+        sim.addDensity(x, y, density, 1);
+        sim.addVelocity(x, y, velX, velY, 3);
     }
 }
 
@@ -410,7 +451,9 @@ int main(int argc, char* argv[]) {
                 int x = fluidSim->screenToWorldX(i, renderSize);
                 int y = fluidSim->screenToWorldY(j, renderSize);
                 float d = fluidSim->getDensity(x, y);
-                colors[i][j] = Color::HSV(150, (1 - sqrtf(d)) * 255, sqrtf(d) * 255);
+                float saturation = std::clamp(255.0f - std::min(1.0f, sqrtf(d)) * 255.0f, 0.0f, 255.0f);
+                float value = std::clamp(sqrtf(d) * 255, 0.0f, 255.0f);
+                colors[i][j] = Color::HSV(150, saturation, value);
             }
         }
 
@@ -445,10 +488,10 @@ int main(int argc, char* argv[]) {
         if (m.motion == Mouse::Moved && isMouseDown) {
             int x = fluidSim->screenToWorldX(m.x, renderSize);
             int y = fluidSim->screenToWorldX(m.y * 2, renderSize);
-            float velX = -(m.x - prevMouseX) * 5000;
-            float velY = -(m.y - prevMouseY) * 5000;
+            float velX = -(m.x - prevMouseX) * 200;
+            float velY = -(m.y - prevMouseY) * 200;
             fluidSim->addDensity(x, y, 1, 1);
-            fluidSim->setVelocity(x, y, velX, velY);
+            fluidSim->addVelocity(x, y, velX, velY, 1);
             prevMouseX = m.x;
             prevMouseY = m.y;
             return true;
