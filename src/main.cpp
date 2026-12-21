@@ -18,7 +18,8 @@ class FluidSim {
         FluidSim() :
             vx(NUM_X, std::vector<float>(NUM_Y)),
             vy(NUM_X, std::vector<float>(NUM_Y)),
-            density(NUM_X, std::vector<float>(NUM_Y)) {}
+            density(NUM_X, std::vector<float>(NUM_Y)),
+            lifetime(NUM_X, std::vector<float>(NUM_Y)) {}
 
         void update(float dt) {
             applyDivergence();
@@ -42,6 +43,9 @@ class FluidSim {
                         // add less to cells further from center
                         float weight = exp(-(offsetX*offsetX + offsetY*offsetY) / (2 * radius*radius));
                         density[x+offsetX][y+offsetY] += strength * weight;
+                        if (weight > 0.2f) {
+                            lifetime[x+offsetX][y+offsetY] = 0.0f;
+                        }
                     }
                 }
             }
@@ -67,6 +71,10 @@ class FluidSim {
             return density[x][y];
         }
 
+        float getLifetime(int x, int y) {
+            return lifetime[x][y];
+        }
+
         int screenToWorldX(int screenX, int screenWidth) {
             int result = static_cast<float>(screenX) / screenWidth * NUM_X + 0.5f;
             return std::clamp(result, 0, NUM_X - 1);
@@ -80,6 +88,7 @@ class FluidSim {
         std::vector<std::vector<float>> vx;
         std::vector<std::vector<float>> vy;
         std::vector<std::vector<float>> density;
+        std::vector<std::vector<float>> lifetime;
 
         void applyDivergence() {
             // manually set velocities of border cells
@@ -158,6 +167,7 @@ class FluidSim {
             std::vector<std::vector<float>> newVX(NUM_X, std::vector<float>(NUM_Y));
             std::vector<std::vector<float>> newVY(NUM_X, std::vector<float>(NUM_Y));
             std::vector<std::vector<float>> newDensity(NUM_X, std::vector<float>(NUM_Y));
+            std::vector<std::vector<float>> newLifetime(NUM_X, std::vector<float>(NUM_Y));
 
             for (int i = 0; i < NUM_X; i++) {
                 for (int j = 0; j < NUM_Y; j++) {
@@ -172,6 +182,7 @@ class FluidSim {
                     newVX[i][j] = sampleField(x, y, vx);
                     newVY[i][j] = sampleField(x, y, vy);
                     newDensity[i][j] = sampleField(x, y, density);
+                    newLifetime[i][j] = sampleField(x, y, lifetime) + dt;
                 }
             }
 
@@ -179,6 +190,7 @@ class FluidSim {
             vx = newVX;
             vy = newVY;
             density = newDensity;
+            lifetime = newLifetime;
         }
 };
 
@@ -389,6 +401,10 @@ std::mt19937 gen(rd());
 std::uniform_real_distribution<float> dist(0.0f, 1.0f);
 
 void reactToAudio(FluidSim& sim) {
+    float totalPower = 0.0f;
+    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
+        totalPower += leftBands[i] + rightBands[i];
+    }
     for (int i = 0; i < NUM_FREQ_BANDS; i++) {
         float width = stereoWidth[i];
         float pan = panning[i];
@@ -418,7 +434,7 @@ void reactToAudio(FluidSim& sim) {
         float velY = sin(angle) * speed;
 
         sim.addDensity(x, y, density, 1);
-        sim.addVelocity(x, y, velX, velY, 4);
+        sim.addVelocity(x, y, velX, velY, totalPower * 0.5f);
     }
 }
 
@@ -462,9 +478,10 @@ int main(int argc, char* argv[]) {
                 int x = fluidSim->screenToWorldX(i, renderSize);
                 int y = fluidSim->screenToWorldY(j, renderSize);
                 float d = fluidSim->getDensity(x, y);
+                float hue = std::clamp(100 + fluidSim->getLifetime(x, y) * 30, 0.0f, 255.0f);
                 float saturation = std::clamp(255.0f - std::min(1.0f, sqrtf(d)) * 255.0f, 0.0f, 255.0f);
                 float value = std::clamp(sqrtf(d) * 255, 0.0f, 255.0f);
-                colors[i][j] = Color::HSV(150, saturation, value);
+                colors[i][j] = Color::HSV(hue, saturation, value);
             }
         }
 
