@@ -25,21 +25,26 @@ class FluidSim {
             // gradually remove density
             for (auto& row : density) {
                 for (auto& i : row) {
-                    i *= 0.99f;
+                    i *= 0.9f;
                 }
             }
         }
 
-        void addDensity(int x, int y, int radius) {
-            for(int offsetX = -radius; offsetX <= radius; offsetX++) {
-                for (int offsetY = -radius; offsetY <= radius; offsetY++) {
-                    // ensure radius stays in bounds
-                    if (x + offsetX >= 0 && x + offsetX < NUM_X && y + offsetY >= 0 && y + offsetY < NUM_Y) {
-                        // add less to cells further from center
-                        float addAmount = std::max(0.0f, 1 - std::abs((float)offsetX / radius)/2 - std::abs((float)offsetY / radius)/2);
-                        density[x+offsetX][y+offsetY] = std::clamp(density[x+offsetX][y+offsetY] + addAmount, 0.0f, 1.0f);
+        void addDensity(int x, int y, int radius, int strength) {
+            if (radius > 0) {
+                for(int offsetX = -radius; offsetX <= radius; offsetX++) {
+                    for (int offsetY = -radius; offsetY <= radius; offsetY++) {
+                        // ensure radius stays in bounds
+                        if (x + offsetX >= 0 && x + offsetX < NUM_X && y + offsetY >= 0 && y + offsetY < NUM_Y) {
+                            // add less to cells further from center
+                            float addAmount = std::max(0.0f, 1 - std::abs((float)offsetX / radius)/2 - std::abs((float)offsetY / radius)/2) * strength;
+                            density[x+offsetX][y+offsetY] = std::clamp(density[x+offsetX][y+offsetY] + addAmount, 0.0f, 1.0f);
+                        }
                     }
                 }
+            }
+            else {
+                density[x][y] = std::clamp(density[x][y] + strength, 0.0f, 1.0f);
             }
         }
 
@@ -350,6 +355,19 @@ void processAudioData(AudioContext& ctx) {
 
     updateFreqBands(leftBands, fftLeftOut, binStarts, binEnds);
     updateFreqBands(rightBands, fftRightOut, binStarts, binEnds);
+    getStereoWidth(stereoWidth, fftLeftOut, fftRightOut, binStarts, binEnds);
+}
+
+void reactToAudio(FluidSim& sim) {
+    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
+        int x = stereoWidth[i] * sim.NUM_X;
+        int y = i * sim.NUM_Y / NUM_FREQ_BANDS;
+        float velX = 5000;
+        float velY = 5000;
+        float d = (leftBands[i] + rightBands[i]) * 2;
+        sim.addDensity(x, y, 0, d);
+        sim.setVelocity(x, y, velX, velY);
+    }
 }
 
 int main(int argc, char* argv[]) {
@@ -429,7 +447,7 @@ int main(int argc, char* argv[]) {
             int y = fluidSim->screenToWorldX(m.y * 2, renderSize);
             float velX = -(m.x - prevMouseX) * 5000;
             float velY = -(m.y - prevMouseY) * 5000;
-            fluidSim->addDensity(x, y, 1);
+            fluidSim->addDensity(x, y, 1, 1);
             fluidSim->setVelocity(x, y, velX, velY);
             prevMouseX = m.x;
             prevMouseY = m.y;
@@ -466,6 +484,7 @@ int main(int argc, char* argv[]) {
         processAudioData(ctx);
 
         // update simulation
+        reactToAudio(*fluidSim);
         fluidSim->update(dt);
 
         screen.RequestAnimationFrame();
