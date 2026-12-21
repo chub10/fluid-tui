@@ -187,6 +187,9 @@ namespace {
 
     std::vector<int> binStarts(NUM_FREQ_BANDS);
     std::vector<int> binEnds(NUM_FREQ_BANDS);
+
+    std::vector<float> leftBands(NUM_FREQ_BANDS, 0.0f);
+    std::vector<float> rightBands(NUM_FREQ_BANDS, 0.0f);
 }
 
 void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
@@ -267,6 +270,25 @@ void initAudioProcessor() {
     }
 }
 
+void updateFreqBands(std::vector<float>& result, const std::vector<kiss_fft_cpx>& fftData, const std::vector<int>& binStarts, const std::vector<int>& binEnds) {
+    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
+        // find highest magnitude in each bin
+        float peak = 0.0f;
+        for (int j = binStarts[i]; j < binEnds[i]; j++) {
+            float real = fftData[j].r;
+            float imaginary = fftData[j].i;
+            float mag = sqrtf(real*real + imaginary*imaginary) / (FFT_SIZE / 2.0f);
+            peak = std::max(peak, mag);
+        }
+
+        // convert to db, then normalize between 0 and 1
+        float db = 20.0f * std::log10(peak + 1e-6f);
+        db = std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f);
+
+        result[i] = db;
+    }
+}
+
 void processAudioData(AudioContext& ctx) {
     ma_uint32 numFramesAvailable = ma_pcm_rb_available_read(&ctx.ringBuffer);
     if (numFramesAvailable > 0) {
@@ -302,6 +324,9 @@ void processAudioData(AudioContext& ctx) {
     // run FFT on each channel
     kiss_fftr(fftConfig, fftLeftIn.data(), fftLeftOut.data());
     kiss_fftr(fftConfig, fftRightIn.data(), fftRightOut.data());
+
+    updateFreqBands(leftBands, fftLeftOut, binStarts, binEnds);
+    updateFreqBands(rightBands, fftRightOut, binStarts, binEnds);
 }
 
 int main(int argc, char* argv[]) {
@@ -414,6 +439,8 @@ int main(int argc, char* argv[]) {
         std::chrono::duration<double> timeElapsed = now - prevTime;
         prevTime = now;
         float dt = timeElapsed.count();
+
+        processAudioData(ctx);
 
         // update simulation
         fluidSim->update(dt);
