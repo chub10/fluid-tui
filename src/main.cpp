@@ -213,6 +213,7 @@ namespace {
     std::vector<float> rightBands(NUM_FREQ_BANDS, 0.0f);
 
     std::vector<float> stereoWidth(NUM_FREQ_BANDS);
+    std::vector<float> panning(NUM_FREQ_BANDS);
 }
 
 void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
@@ -333,6 +334,13 @@ void getStereoWidth(std::vector<float>& result, const std::vector<kiss_fft_cpx>&
     }
 }
 
+void getPanning(std::vector<float>& result, const std::vector<float>& leftBands, const std::vector<float>& rightBands) {
+    for (int i = 0; i < NUM_FREQ_BANDS; i++) {
+        float r = powf(10, (rightBands[i] - leftBands[i]) * 3);
+        result[i] = 4 / std::numbers::pi * atan(r) - 1;
+    }
+}
+
 void processAudioData(AudioContext& ctx) {
     ma_uint32 numFramesAvailable = ma_pcm_rb_available_read(&ctx.ringBuffer);
     if (numFramesAvailable > 0) {
@@ -372,6 +380,7 @@ void processAudioData(AudioContext& ctx) {
     updateFreqBands(leftBands, fftLeftOut, binStarts, binEnds);
     updateFreqBands(rightBands, fftRightOut, binStarts, binEnds);
     getStereoWidth(stereoWidth, fftLeftOut, fftRightOut, binStarts, binEnds);
+    getPanning(panning, leftBands, rightBands);
 }
 
 // random number generator
@@ -382,6 +391,7 @@ std::uniform_real_distribution<float> dist(0.0f, 1.0f);
 void reactToAudio(FluidSim& sim) {
     for (int i = 0; i < NUM_FREQ_BANDS; i++) {
         float width = stereoWidth[i];
+        float pan = panning[i];
         float power = leftBands[i] + rightBands[i] * 200;
         if (i < 2) {
             power *= 2;
@@ -394,6 +404,7 @@ void reactToAudio(FluidSim& sim) {
         float angle = dist(gen) * 2 * std::numbers::pi;
 
         int x = sim.NUM_X / 2;
+        x += pan * sim.NUM_X;
         x += sim.NUM_X * (dist(gen) * 2 - 1) * width * 0.5;
         int y = static_cast<float>(sim.NUM_Y) / NUM_FREQ_BANDS * i - 5;
         y = sim.NUM_Y - 1 - y;
@@ -407,7 +418,7 @@ void reactToAudio(FluidSim& sim) {
         float velY = sin(angle) * speed;
 
         sim.addDensity(x, y, density, 1);
-        sim.addVelocity(x, y, velX, velY, 3);
+        sim.addVelocity(x, y, velX, velY, 4);
     }
 }
 
