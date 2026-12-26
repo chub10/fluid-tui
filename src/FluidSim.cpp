@@ -16,7 +16,7 @@ void FluidSim::update(float dt) {
     // gradually remove density
     for (auto& row : density) {
         for (auto& i : row) {
-            i *= std::max(0.0f, 1.0f - (7.0f * dt));
+            i *= std::max(0.0f, 1.0f - (6.0f * dt));
         }
     }
 }
@@ -65,16 +65,15 @@ void FluidSim::reactToAudio(const AudioData& data, std::mt19937& gen) {
     for (int i = 0; i < data.NUM_FREQ_BANDS; i++) {
         float width = data.stereoWidth[i];
         float pan = data.panning[i];
-        float power = data.leftBands[i] + data.rightBands[i] * 200;
-        if (i < 2) {
-            power *= 2;
-        }
-        float speed = power;
-        float density = power / 100.0f;
-        if (i < 2 && power > 200) {
-            density *= 10;
-        }
+        float power = data.leftBands[i] + data.rightBands[i];
+        float speed = power * 100.0f;
+        float density = power * 1.5f;
         float angle = dist(gen) * 2 * std::numbers::pi;
+        // always point lower frequencies upwards
+        if (i < 2) {
+            angle = std::numbers::pi + dist(gen) * std::numbers::pi;
+        }
+        float velRadius = power * 0.5f + totalPower * 0.5f;
 
         int x = NUM_X / 2;
         x += pan * NUM_X;
@@ -91,7 +90,7 @@ void FluidSim::reactToAudio(const AudioData& data, std::mt19937& gen) {
         float velY = sin(angle) * speed;
 
         addDensity(x, y, density, 1);
-        addVelocity(x, y, velX, velY, totalPower * 0.5f);
+        addVelocity(x, y, velX, velY, velRadius);
     }
 }
 
