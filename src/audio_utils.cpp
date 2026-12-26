@@ -46,6 +46,10 @@ void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint
     }
 }
 
+void dataCallbackListen(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
+    //TODO
+}
+
 bool initAudioPlayer(std::string audioFile, AudioContext& ctx) {
     // configure decoder
     ma_decoder_config decConfig = ma_decoder_config_init(ma_format_f32, NUM_CHANNELS, 44100);
@@ -71,6 +75,61 @@ bool initAudioPlayer(std::string audioFile, AudioContext& ctx) {
     if (ma_device_init(nullptr, &devConfig, &ctx.device) != MA_SUCCESS) {
         return false;
     }
+
+    return true;
+}
+
+bool initAudioListener(AudioContext& ctx) {
+    // initialize pulseaudio context
+    ma_context context;
+    ma_backend backends[] = {ma_backend_pulseaudio};
+    if (ma_context_init(backends, 1, NULL, &context) != MA_SUCCESS) {
+        return false;
+    }
+
+    // get lists of playback and capture devices
+    ma_device_info* playbackDevices;
+    ma_uint32 playbackCount;
+    ma_device_info* captureDevices;
+    ma_uint32 captureCount;
+    if (ma_context_get_devices(&context, &playbackDevices, &playbackCount, &captureDevices, &captureCount) != MA_SUCCESS) {
+        ma_context_uninit(&context);
+        return false;
+    }
+
+    // find default playback device
+    std::string defaultPlaybackID;
+    for (ma_uint32 i = 0; i < playbackCount; i++) {
+        if (playbackDevices[i].isDefault) {
+            defaultPlaybackID = playbackDevices[i].id.pulse;
+        }
+    }
+    if (defaultPlaybackID.empty()) {
+        ma_context_uninit(&context);
+        return false;
+    }
+
+    // find default playback device's corresponding monitor
+    ma_device_id* monitorID = nullptr;
+    const std::string expectedMonitorID = defaultPlaybackID + ".monitor";
+    for (ma_uint32 i = 0; i < captureCount; i++) {
+        if (captureDevices[i].id.pulse == expectedMonitorID) {
+            monitorID = &captureDevices[i].id;
+        }
+    }
+    if (!monitorID) {
+        ma_context_uninit(&context);
+        return false;
+    }
+
+    // set device options
+    ma_device_config devConfig = ma_device_config_init(ma_device_type_capture);
+    devConfig.capture.pDeviceID = monitorID;
+    devConfig.capture.format = ma_format_f32;
+    devConfig.capture.channels = 2;
+    devConfig.sampleRate = 48000;
+    devConfig.dataCallback = dataCallbackListen;
+    devConfig.pUserData = &ctx;
 
     return true;
 }

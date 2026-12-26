@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstring>
 #include <ftxui/ftxui.hpp>
+#include <iostream>
 #include <vector>
 #include "audio_utils.hpp"
 #include "FluidSim.hpp"
@@ -10,13 +11,23 @@ using namespace ftxui;
 
 int main(int argc, char* argv[]) {
 
+    bool shouldListen = false;
+
     if (argc < 2) {
         return 1;
     }
 
+    if (std::string(argv[1]) == "--listen") {
+        shouldListen = true;
+    }
+
     AudioContext ctx;
-    if (!initAudioPlayer(argv[1], ctx)) {
-        return 1;
+    if (shouldListen) {
+    }
+    else {
+        if (!initAudioPlayer(argv[1], ctx)) {
+            return 1;
+        }
     }
 
     AudioData audioData;
