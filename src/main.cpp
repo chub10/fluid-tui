@@ -72,16 +72,17 @@ int main(int argc, char* argv[]) {
         }
 
         // draw grid
-        Elements rows;
-        for (int r = 0; r < renderSize / 2; r++) {
-            Elements thisRow;
-            for (int c = 0; c < renderSize; c++) {
-                thisRow.push_back(text("▀") | color(colors[c][r*2]) | bgcolor(colors[c][r*2+1]));
+        auto c = Canvas(renderSize * 2, renderSize * 4);
+        for (int y = 0; y < renderSize / 2; y++) {
+            for (int x = 0; x < renderSize; x++) {
+                c.DrawText(x*2, y*4, "▀", [&] (Pixel& p) {
+                    p.foreground_color = colors[x][y*2];
+                    p.background_color = colors[x][y*2+1];
+                });
             }
-            rows.push_back(hbox(std::move(thisRow)));
         }
 
-        return vbox(rows) | flex | reflect(bounds);
+        return vbox(canvas(std::move(c))) | flex | reflect(bounds);
     });
 
     // mouse interaction
