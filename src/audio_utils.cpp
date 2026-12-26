@@ -93,6 +93,12 @@ bool initAudioPlayer(std::string audioFile, AudioContext& ctx) {
         return false;
     }
 
+    // start device
+    if (ma_device_start(&ctx.device) != MA_SUCCESS) {
+        ma_device_uninit(&ctx.device);
+        return false;
+    }
+
     return true;
 }
 
@@ -155,6 +161,12 @@ bool initAudioListener(AudioContext& ctx) {
     // set up ring buffer
     if (ma_pcm_rb_init(ma_format_f32, NUM_CHANNELS, FFT_SIZE * 4, nullptr, nullptr, &ctx.ringBuffer) != MA_SUCCESS) {
         ma_context_uninit(&ctx.maContext);
+        return false;
+    }
+
+    // start device
+    if (ma_device_start(&ctx.device) != MA_SUCCESS) {
+        ma_device_uninit(&ctx.device);
         return false;
     }
 

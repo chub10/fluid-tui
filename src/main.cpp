@@ -35,8 +35,6 @@ int main(int argc, char* argv[]) {
     AudioData audioData;
     initAudioData(audioData);
 
-    ma_device_start(&ctx.device);
-
     FluidSim* fluidSim = new FluidSim();
     bool isMouseDown = false;
     float prevMouseX = 0.0f;
