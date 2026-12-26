@@ -2,7 +2,6 @@
 #include <cmath>
 #include <cstring>
 #include <ftxui/ftxui.hpp>
-#include <iostream>
 #include <vector>
 #include "audio_utils.hpp"
 #include "FluidSim.hpp"
@@ -23,6 +22,9 @@ int main(int argc, char* argv[]) {
 
     AudioContext ctx;
     if (shouldListen) {
+        if (!initAudioListener(ctx)) {
+            return 1;
+        }
     }
     else {
         if (!initAudioPlayer(argv[1], ctx)) {

@@ -147,6 +147,12 @@ bool initAudioListener(AudioContext& ctx) {
     devConfig.dataCallback = dataCallbackListen;
     devConfig.pUserData = &ctx;
 
+    // set up ring buffer
+    if (ma_pcm_rb_init(ma_format_f32, NUM_CHANNELS, FFT_SIZE * 4, nullptr, nullptr, &ctx.ringBuffer) != MA_SUCCESS) {
+        ma_context_uninit(&ctx.maContext);
+        return false;
+    }
+
     return true;
 }
 
