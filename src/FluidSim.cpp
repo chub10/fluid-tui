@@ -19,6 +19,13 @@ void FluidSim::update(float dt, const Config& config) {
             i *= std::max(0.0f, 1.0f - (6.0f * config.densityDecay * dt));
         }
     }
+
+    // increment lifetime
+    for (auto& row : lifetime) {
+        for (auto& i : row) {
+            i += dt;
+        }
+    }
 }
 
 void FluidSim::addDensity(int x, int y, float strength, int radius) {
@@ -31,7 +38,7 @@ void FluidSim::addDensity(int x, int y, float strength, int radius) {
                 // add less to cells further from center
                 float weight = exp(-(offsetX*offsetX + offsetY*offsetY) / (2 * radius*radius));
                 density[x+offsetX][y+offsetY] += strength * weight;
-                if (weight > 0.2f) {
+                if (weight * strength > 0.2f) {
                     lifetime[x+offsetX][y+offsetY] = 0.0f;
                 }
             }
@@ -203,7 +210,7 @@ void FluidSim::applyAdvection(float dt) {
             newVX[i][j] = sampleField(x, y, vx);
             newVY[i][j] = sampleField(x, y, vy);
             newDensity[i][j] = sampleField(x, y, density);
-            newLifetime[i][j] = sampleField(x, y, lifetime) + dt;
+            newLifetime[i][j] = sampleField(x, y, lifetime);
         }
     }
 
