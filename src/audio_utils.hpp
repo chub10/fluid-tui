@@ -29,9 +29,15 @@ struct AudioData {
 
 void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount); 
 
+void dataCallbackListen(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount);
+
 bool initAudioPlayer(std::string audioFile, AudioContext& ctx); 
 
+bool initAudioListener(AudioContext& ctx);
+
 void uninitAudioPlayer(AudioContext& ctx);
+
+void uninitAudioListener(AudioContext& ctx);
 
 void initAudioData(AudioData& data);
 
