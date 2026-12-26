@@ -10,6 +10,7 @@ struct AudioContext {
     ma_decoder decoder;
     ma_pcm_rb ringBuffer;
     ma_device device;
+    ma_context maContext;
     bool isFinished = false;
 };
 

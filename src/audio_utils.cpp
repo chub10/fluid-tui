@@ -98,9 +98,8 @@ bool initAudioPlayer(std::string audioFile, AudioContext& ctx) {
 
 bool initAudioListener(AudioContext& ctx) {
     // initialize pulseaudio context
-    ma_context context;
     ma_backend backends[] = {ma_backend_pulseaudio};
-    if (ma_context_init(backends, 1, NULL, &context) != MA_SUCCESS) {
+    if (ma_context_init(backends, 1, NULL, &ctx.maContext) != MA_SUCCESS) {
         return false;
     }
 
@@ -109,8 +108,8 @@ bool initAudioListener(AudioContext& ctx) {
     ma_uint32 playbackCount;
     ma_device_info* captureDevices;
     ma_uint32 captureCount;
-    if (ma_context_get_devices(&context, &playbackDevices, &playbackCount, &captureDevices, &captureCount) != MA_SUCCESS) {
-        ma_context_uninit(&context);
+    if (ma_context_get_devices(&ctx.maContext, &playbackDevices, &playbackCount, &captureDevices, &captureCount) != MA_SUCCESS) {
+        ma_context_uninit(&ctx.maContext);
         return false;
     }
 
@@ -122,7 +121,7 @@ bool initAudioListener(AudioContext& ctx) {
         }
     }
     if (defaultPlaybackID.empty()) {
-        ma_context_uninit(&context);
+        ma_context_uninit(&ctx.maContext);
         return false;
     }
 
@@ -135,7 +134,7 @@ bool initAudioListener(AudioContext& ctx) {
         }
     }
     if (!monitorID) {
-        ma_context_uninit(&context);
+        ma_context_uninit(&ctx.maContext);
         return false;
     }
 
@@ -155,6 +154,12 @@ void uninitAudioPlayer(AudioContext& ctx) {
     ma_device_uninit(&ctx.device);
     ma_pcm_rb_uninit(&ctx.ringBuffer);
     ma_decoder_uninit(&ctx.decoder);
+}
+
+void uninitAudioListener(AudioContext& ctx) {
+    ma_device_uninit(&ctx.device);
+    ma_context_uninit(&ctx.maContext);
+    ma_pcm_rb_uninit(&ctx.ringBuffer);
 }
 
 void initAudioData(AudioData& data) {
