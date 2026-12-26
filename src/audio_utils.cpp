@@ -47,7 +47,24 @@ void dataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint
 }
 
 void dataCallbackListen(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
-    //TODO
+    auto* ctx = static_cast<AudioContext*>(pDevice->pUserData);
+    const float* inputSamples = static_cast<const float*>(pInput);
+    ma_uint32 framesWritten = 0;
+
+    while (framesWritten < frameCount) {
+        void* pMappedBuffer = nullptr;
+        ma_uint32 framesToWrite = frameCount - framesWritten;
+
+        if (ma_pcm_rb_acquire_write(&ctx->ringBuffer, &framesToWrite, &pMappedBuffer) != MA_SUCCESS || framesToWrite == 0) {
+            break;
+        }
+
+        // copy frames into ring buffer
+        const float* src = inputSamples + framesWritten * NUM_CHANNELS;
+        ma_copy_pcm_frames(pMappedBuffer, src, framesToWrite, pDevice->capture.format, NUM_CHANNELS); 
+        ma_pcm_rb_commit_write(&ctx->ringBuffer, framesToWrite);
+        framesWritten += framesToWrite;
+    }
 }
 
 bool initAudioPlayer(std::string audioFile, AudioContext& ctx) {
