@@ -9,14 +9,14 @@ FluidSim::FluidSim() :
     lifetime(NUM_X, std::vector<float>(NUM_Y))
 {}
 
-void FluidSim::update(float dt) {
+void FluidSim::update(float dt, const Config& config) {
     applyDivergence();
     applyAdvection(dt);
 
     // gradually remove density
     for (auto& row : density) {
         for (auto& i : row) {
-            i *= std::max(0.0f, 1.0f - (6.0f * dt));
+            i *= std::max(0.0f, 1.0f - (6.0f * config.densityDecay * dt));
         }
     }
 }

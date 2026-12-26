@@ -5,6 +5,8 @@
 
 struct Config {
     float volumeSensitivity = 1.0f;
+    float hueShiftSpeed = 1.0f;
+    float densityDecay = 1.0f;
 };
 
 class FluidSim {
@@ -14,7 +16,7 @@ class FluidSim {
 
         FluidSim();
 
-        void update(float dt);
+        void update(float dt, const Config& config);
 
         void addDensity(int x, int y, float strength, int radius);
 

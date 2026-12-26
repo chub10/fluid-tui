@@ -67,7 +67,7 @@ int main(int argc, char* argv[]) {
                 int x = fluidSim->screenToWorldX(i, renderSize);
                 int y = fluidSim->screenToWorldY(j, renderSize);
                 float d = fluidSim->getDensity(x, y);
-                float hue = std::clamp(100 + fluidSim->getLifetime(x, y) * 30, 0.0f, 255.0f);
+                float hue = std::clamp(100 + fluidSim->getLifetime(x, y) * 30 * config.hueShiftSpeed, 0.0f, 255.0f);
                 float saturation = std::clamp(255.0f - std::min(1.0f, sqrtf(d)) * 255.0f, 0.0f, 255.0f);
                 float value = std::clamp(sqrtf(d) * 255, 0.0f, 255.0f);
                 colors[i][j] = Color::HSV(hue, saturation, value);
@@ -123,14 +123,22 @@ int main(int argc, char* argv[]) {
 
     // config sidebar
     auto volumeSensitivitySlider = Slider("", &config.volumeSensitivity, 0.0f, 2.0f, 1.0f);
+    auto hueShiftSpeedSlider = Slider("", &config.hueShiftSpeed, 0.0f, 2.0f, 1.0f);
+    auto densityDecaySlider = Slider("", &config.densityDecay, 0.0f, 2.0f, 1.0f);
 
     auto configContainer = Container::Vertical({
-        volumeSensitivitySlider
+        volumeSensitivitySlider,
+        hueShiftSpeedSlider,
+        densityDecaySlider
     });
 
     auto configRenderer = Renderer(configContainer, [&] {
         return vbox ({
-            vbox({ text("Volume Sensitivity"), volumeSensitivitySlider->Render()})
+            vbox({ text("Volume Sensitivity"), volumeSensitivitySlider->Render()}),
+            separatorEmpty(),
+            vbox({ text("Hue Shift Speed"), hueShiftSpeedSlider->Render()}),
+            separatorEmpty(),
+            vbox({ text("Density Decay"), densityDecaySlider->Render()})
         }) | border | flex;
     });
 
@@ -166,7 +174,7 @@ int main(int argc, char* argv[]) {
 
         // update simulation
         fluidSim->reactToAudio(audioData, config, gen);
-        fluidSim->update(dt);
+        fluidSim->update(dt, config);
 
         screen.RequestAnimationFrame();
         loop.RunOnce();
