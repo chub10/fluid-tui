@@ -40,6 +40,8 @@ int main(int argc, char* argv[]) {
     float prevMouseX = 0.0f;
     float prevMouseY = 0.0f;
     int renderSize = 0;
+    const int MAX_RENDER_SIZE = 100;
+    std::vector<std::vector<Color>> colors(MAX_RENDER_SIZE, std::vector<Color>(MAX_RENDER_SIZE, Color::Black));
 
     // initialize random number generator
     std::random_device rd;
@@ -55,10 +57,9 @@ int main(int argc, char* argv[]) {
         renderSize = (renderSize / 2) * 2;
 
         // clamp size
-        renderSize = std::clamp(renderSize, 10, 100);
+        renderSize = std::clamp(renderSize, 10, MAX_RENDER_SIZE);
 
         // get color of each pixel
-        std::vector<std::vector<Color>> colors(renderSize, std::vector<Color>(renderSize, Color::Black));
         for (int i = 0; i < renderSize; i++) {
             for (int j = 0; j < renderSize; j++) {
                 int x = fluidSim->screenToWorldX(i, renderSize);
