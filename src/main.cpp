@@ -16,7 +16,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    if (std::string(argv[1]) == "--listen") {
+    if (std::string(argv[1]) == "--listen" || std::string(argv[1]) == "-l") {
         shouldListen = true;
     }
 
@@ -34,6 +34,8 @@ int main(int argc, char* argv[]) {
 
     AudioData audioData;
     initAudioData(audioData);
+
+    Config config;
 
     FluidSim* fluidSim = new FluidSim();
     bool isMouseDown = false;
@@ -102,20 +104,40 @@ int main(int argc, char* argv[]) {
             }
         }
         if (m.motion == Mouse::Moved && isMouseDown) {
-            int x = fluidSim->screenToWorldX(m.x, renderSize);
-            int y = fluidSim->screenToWorldX(m.y * 2, renderSize);
-            float velX = -(m.x - prevMouseX) * 200;
-            float velY = -(m.y - prevMouseY) * 200;
+            // mouse coordinates relative to canvas
+            int mouseX = m.x - bounds.x_min;
+            int mouseY = m.y - bounds.y_min;
+
+            int x = fluidSim->screenToWorldX(mouseX, renderSize);
+            int y = fluidSim->screenToWorldX(mouseY * 2, renderSize);
+            float velX = -(mouseX - prevMouseX) * 200;
+            float velY = -(mouseY - prevMouseY) * 200;
             fluidSim->addDensity(x, y, 1, 1);
             fluidSim->addVelocity(x, y, velX, velY, 1);
-            prevMouseX = m.x;
-            prevMouseY = m.y;
+            prevMouseX = mouseX;
+            prevMouseY = mouseY;
             return true;
         }
         return false;
     });
 
-    auto mainContent = Container::Horizontal({fluidRenderer});
+    // config sidebar
+    auto volumeSensitivitySlider = Slider("", &config.volumeSensitivity, 0.0f, 2.0f, 1.0f);
+
+    auto configContainer = Container::Vertical({
+        volumeSensitivitySlider
+    });
+
+    auto configRenderer = Renderer(configContainer, [&] {
+        return vbox ({
+            vbox({ text("Volume Sensitivity"), volumeSensitivitySlider->Render()})
+        }) | border | flex;
+    });
+
+    auto mainContent = Container::Horizontal({
+        configRenderer,
+        fluidRenderer
+    });
 
     auto renderer = Renderer(mainContent, [&] { return mainContent->Render(); });
     auto screen = ScreenInteractive::Fullscreen();
@@ -143,7 +165,7 @@ int main(int argc, char* argv[]) {
         processAudioData(ctx, audioData);
 
         // update simulation
-        fluidSim->reactToAudio(audioData, gen);
+        fluidSim->reactToAudio(audioData, config, gen);
         fluidSim->update(dt);
 
         screen.RequestAnimationFrame();

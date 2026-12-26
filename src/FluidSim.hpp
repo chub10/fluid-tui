@@ -3,6 +3,10 @@
 #include "audio_utils.hpp"
 #include <random>
 
+struct Config {
+    float volumeSensitivity = 1.0f;
+};
+
 class FluidSim {
     public:
         const int NUM_X = 100;
@@ -16,7 +20,7 @@ class FluidSim {
 
         void addVelocity(int x, int y, int velX, int velY, int radius);
 
-        void reactToAudio(const AudioData& data, std::mt19937& gen);
+        void reactToAudio(const AudioData& data, const Config& config, std::mt19937& gen);
 
         float getDensity(int x, int y);
 

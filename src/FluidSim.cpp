@@ -55,17 +55,17 @@ void FluidSim::addVelocity(int x, int y, int velX, int velY, int radius) {
     }
 }
 
-void FluidSim::reactToAudio(const AudioData& data, std::mt19937& gen) {
+void FluidSim::reactToAudio(const AudioData& data, const Config& config, std::mt19937& gen) {
     std::uniform_real_distribution<float> dist(0.0f, 1.0f);
 
     float totalPower = 0.0f;
     for (int i = 0; i < data.NUM_FREQ_BANDS; i++) {
-        totalPower += data.leftBands[i] + data.rightBands[i];
+        totalPower += (data.leftBands[i] + data.rightBands[i]) * config.volumeSensitivity;
     }
     for (int i = 0; i < data.NUM_FREQ_BANDS; i++) {
         float width = data.stereoWidth[i];
         float pan = data.panning[i];
-        float power = data.leftBands[i] + data.rightBands[i];
+        float power = (data.leftBands[i] + data.rightBands[i]) * config.volumeSensitivity;
         float speed = power * 100.0f;
         float density = power * 1.5f;
         float angle = dist(gen) * 2 * std::numbers::pi;
