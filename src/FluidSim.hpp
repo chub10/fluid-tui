@@ -7,6 +7,8 @@ struct Config {
     float volumeSensitivity = 1.0f;
     float hueShiftSpeed = 1.0f;
     float densityDecay = 1.0f;
+    float startHue = 100.0f;
+    float endHue = 255.0f;
 };
 
 class FluidSim {

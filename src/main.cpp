@@ -67,7 +67,10 @@ int main(int argc, char* argv[]) {
                 int x = fluidSim->screenToWorldX(i, renderSize);
                 int y = fluidSim->screenToWorldY(j, renderSize);
                 float d = fluidSim->getDensity(x, y);
-                float hue = std::clamp(100 + fluidSim->getLifetime(x, y) * 30 * config.hueShiftSpeed, 0.0f, 255.0f);
+                float hueDiff = config.endHue - config.startHue;
+                float rawHue = config.startHue + fluidSim->getLifetime(x, y) * hueDiff * 0.2f * config.hueShiftSpeed;
+                rawHue = std::clamp(rawHue, std::min(config.startHue, config.endHue), std::max(config.startHue, config.endHue));
+                float hue = std::fmod(rawHue, 255.0f);
                 float saturation = std::clamp(255.0f - std::min(1.0f, sqrtf(d)) * 255.0f, 0.0f, 255.0f);
                 float value = std::clamp(sqrtf(d) * 255, 0.0f, 255.0f);
                 colors[i][j] = Color::HSV(hue, saturation, value);
@@ -125,20 +128,28 @@ int main(int argc, char* argv[]) {
     auto volumeSensitivitySlider = Slider("", &config.volumeSensitivity, 0.0f, 2.0f, 1.0f);
     auto hueShiftSpeedSlider = Slider("", &config.hueShiftSpeed, 0.0f, 2.0f, 1.0f);
     auto densityDecaySlider = Slider("", &config.densityDecay, 0.0f, 2.0f, 1.0f);
+    auto startHueSlider = Slider("", &config.startHue, 0.0f, 510.0f, 100.0f);
+    auto endHueSlider = Slider("", &config.endHue, 0.0f, 510.0f, 255.0f);
 
     auto configContainer = Container::Vertical({
         volumeSensitivitySlider,
-        hueShiftSpeedSlider,
-        densityDecaySlider
+        densityDecaySlider,
+        startHueSlider,
+        endHueSlider,
+        hueShiftSpeedSlider
     });
 
     auto configRenderer = Renderer(configContainer, [&] {
         return vbox ({
             vbox({ text("Volume Sensitivity"), volumeSensitivitySlider->Render()}),
             separatorEmpty(),
-            vbox({ text("Hue Shift Speed"), hueShiftSpeedSlider->Render()}),
+            vbox({ text("Density Decay"), densityDecaySlider->Render()}),
             separatorEmpty(),
-            vbox({ text("Density Decay"), densityDecaySlider->Render()})
+            vbox({ text("Start Hue"), startHueSlider->Render()}),
+            separatorEmpty(),
+            vbox({ text("End Hue"), endHueSlider->Render()}),
+            separatorEmpty(),
+            vbox({ text("Hue Shift Speed"), hueShiftSpeedSlider->Render()})
         }) | border | flex;
     });
 
