@@ -13,17 +13,16 @@ void FluidSim::update(float dt, const Config& config) {
     applyDivergence();
     applyAdvection(dt);
 
-    // gradually remove density
-    for (auto& row : density) {
-        for (auto& i : row) {
-            i *= std::max(0.0f, 1.0f - (6.0f * config.densityDecay * dt));
-        }
-    }
-
-    // increment lifetime
-    for (auto& row : lifetime) {
-        for (auto& i : row) {
-            i += dt;
+    for (int i = 0; i < NUM_X; i++) {
+        for (int j = 0; j < NUM_Y; j++) {
+            // gradually remove density
+            density[i][j] *= std::max(0.0f, 1.0f - (6.0f * config.densityDecay * dt));
+            // increment lifetime
+            lifetime[i][j] += dt;
+            // reset lifetime if density becomes very low
+            if (density[i][j] < 1e-6f) {
+                lifetime[i][j] = 0.0f;
+            }
         }
     }
 }
