@@ -75,8 +75,8 @@ void FluidSim::reactToAudio(const AudioData& data, const Config& config, std::mt
         float speed = power * 100.0f;
         float density = power * 1.5f;
         float angle = dist(gen) * 2 * std::numbers::pi;
-        // always point lower frequencies upwards
-        if (i < 2) {
+        // always point lowest frequencies upwards
+        if (i == 0) {
             angle = std::numbers::pi + dist(gen) * std::numbers::pi;
         }
         float velRadius = power * 0.5f + totalPower * 0.5f;

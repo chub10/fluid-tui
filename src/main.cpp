@@ -67,7 +67,7 @@ int main(int argc, char* argv[]) {
                 int y = fluidSim->screenToWorldY(j, renderSize);
                 float d = fluidSim->getDensity(x, y);
                 float hueDiff = config.endHue - config.startHue;
-                float rawHue = config.startHue + fluidSim->getLifetime(x, y) * hueDiff * 0.2f * config.hueShiftSpeed;
+                float rawHue = config.startHue + fluidSim->getLifetime(x, y) * hueDiff * 0.3f * config.hueShiftSpeed;
                 rawHue = std::clamp(rawHue, std::min(config.startHue, config.endHue), std::max(config.startHue, config.endHue));
                 float hue = std::fmod(rawHue, 255.0f);
                 float saturation = std::clamp(255.0f - std::min(1.0f, sqrtf(d)) * 255.0f, 0.0f, 255.0f);
