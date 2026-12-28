@@ -42,7 +42,6 @@ int main(int argc, char* argv[]) {
     Config config;
 
     FluidSim* fluidSim = new FluidSim();
-    bool isMouseDown = false;
     float prevMouseX = 0.0f;
     float prevMouseY = 0.0f;
     int renderSize = 0;
@@ -100,18 +99,8 @@ int main(int argc, char* argv[]) {
     fluidRenderer |= CatchEvent([&](Event event) {
         if (!event.is_mouse()) return false;
         const Mouse& m = event.mouse();
-        if (m.button == Mouse::Left) {
 
-            if (m.motion == Mouse::Pressed) {
-                isMouseDown = true;
-                return true;
-            }
-            if (m.motion == Mouse::Released) {
-                isMouseDown = false;
-                return true;
-            }
-        }
-        if (m.motion == Mouse::Moved && isMouseDown) {
+        if (m.motion == Mouse::Moved && m.button == Mouse::Left) {
             // mouse coordinates relative to canvas
             int mouseX = m.x - canvasBounds.x_min;
             int mouseY = m.y - canvasBounds.y_min;
