@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstring>
 #include <ftxui/ftxui.hpp>
+#include <iostream>
 #include <vector>
 #include "audio_utils.hpp"
 #include "FluidSim.hpp"
@@ -23,6 +24,7 @@ int main(int argc, char* argv[]) {
             isListeningToSystemAudio = true;
             infoText = "Listening for system audio";
             if (!initAudioListener(ctx)) {
+                std::cerr << "Failed to initialize audio device.\n";
                 return 1;
             }
         }
@@ -30,6 +32,7 @@ int main(int argc, char* argv[]) {
             // listen to audio file
             infoText = "Now playing: " + std::string(argv[1]);
             if (!initAudioPlayer(argv[1], ctx)) {
+                std::cerr << "Failed to initialize audio device.\n";
                 return 1;
             }
         }
