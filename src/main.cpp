@@ -10,30 +10,28 @@ using namespace ftxui;
 
 int main(int argc, char* argv[]) {
 
-    bool shouldListen = false;
-
-    if (argc < 2) {
-        return 1;
-    }
-
-    if (std::string(argv[1]) == "--listen" || std::string(argv[1]) == "-l") {
-        shouldListen = true;
-    }
-
-    AudioContext ctx;
-    if (shouldListen) {
-        if (!initAudioListener(ctx)) {
-            return 1;
-        }
-    }
-    else {
-        if (!initAudioPlayer(argv[1], ctx)) {
-            return 1;
-        }
-    }
-
+    bool hasAudio = false;
+    bool isListeningToSystemAudio = false;
     AudioData audioData;
-    initAudioData(audioData);
+    AudioContext ctx;
+
+    if (argc > 1) {
+        hasAudio = true;
+        if (std::string(argv[1]) == "--listen" || std::string(argv[1]) == "-l") {
+            // listen to system audio
+            isListeningToSystemAudio = true;
+            if (!initAudioListener(ctx)) {
+                return 1;
+            }
+        }
+        else {
+            // listen to audio file
+            if (!initAudioPlayer(argv[1], ctx)) {
+                return 1;
+            }
+        }
+        initAudioData(audioData);
+    }
 
     Config config;
 
@@ -134,29 +132,29 @@ int main(int argc, char* argv[]) {
 
     auto configContainer = Container::Vertical({
         volumeSensitivitySlider,
-        densityDecaySlider,
-        startHueSlider,
-        endHueSlider,
-        hueShiftSpeedSlider
+            densityDecaySlider,
+            startHueSlider,
+            endHueSlider,
+            hueShiftSpeedSlider
     });
 
     auto configRenderer = Renderer(configContainer, [&] {
         return vbox ({
             vbox({ text("Volume Sensitivity"), volumeSensitivitySlider->Render()}),
-            separatorEmpty(),
-            vbox({ text("Density Decay"), densityDecaySlider->Render()}),
-            separatorEmpty(),
-            vbox({ text("Start Hue"), startHueSlider->Render()}),
-            separatorEmpty(),
-            vbox({ text("End Hue"), endHueSlider->Render()}),
-            separatorEmpty(),
-            vbox({ text("Hue Shift Speed"), hueShiftSpeedSlider->Render()})
+                separatorEmpty(),
+                vbox({ text("Density Decay"), densityDecaySlider->Render()}),
+                separatorEmpty(),
+                vbox({ text("Start Hue"), startHueSlider->Render()}),
+                separatorEmpty(),
+                vbox({ text("End Hue"), endHueSlider->Render()}),
+                separatorEmpty(),
+                vbox({ text("Hue Shift Speed"), hueShiftSpeedSlider->Render()})
         }) | border | flex;
     });
 
     auto mainContent = Container::Horizontal({
         configRenderer,
-        fluidRenderer
+            fluidRenderer
     });
 
     auto renderer = Renderer(mainContent, [&] { return mainContent->Render(); });
@@ -182,10 +180,12 @@ int main(int argc, char* argv[]) {
         prevTime = now;
         float dt = timeElapsed.count();
 
-        processAudioData(ctx, audioData);
-
         // update simulation
-        fluidSim->reactToAudio(audioData, config, gen);
+        if (hasAudio && !ctx.isFinished) {
+            processAudioData(ctx, audioData);
+            fluidSim->reactToAudio(audioData, config, gen);
+        }
+
         fluidSim->update(dt, config);
 
         screen.RequestAnimationFrame();
@@ -194,11 +194,14 @@ int main(int argc, char* argv[]) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
-    if (shouldListen) {
-        uninitAudioListener(ctx);
+    if (hasAudio) {
+        if (isListeningToSystemAudio) {
+            uninitAudioListener(ctx);
+        }
+        else {
+            uninitAudioPlayer(ctx);
+        }
     }
-    else {
-        uninitAudioPlayer(ctx);
-    }
+
     return 0;
 }
