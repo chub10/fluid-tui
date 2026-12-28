@@ -14,18 +14,21 @@ int main(int argc, char* argv[]) {
     bool isListeningToSystemAudio = false;
     AudioData audioData;
     AudioContext ctx;
+    std::string infoText = "";
 
     if (argc > 1) {
         hasAudio = true;
         if (std::string(argv[1]) == "--listen" || std::string(argv[1]) == "-l") {
             // listen to system audio
             isListeningToSystemAudio = true;
+            infoText = "Listening for system audio";
             if (!initAudioListener(ctx)) {
                 return 1;
             }
         }
         else {
             // listen to audio file
+            infoText = "Now playing: " + std::string(argv[1]);
             if (!initAudioPlayer(argv[1], ctx)) {
                 return 1;
             }
@@ -148,7 +151,9 @@ int main(int argc, char* argv[]) {
                 separatorEmpty(),
                 vbox({ text("End Hue"), endHueSlider->Render()}),
                 separatorEmpty(),
-                vbox({ text("Hue Shift Speed"), hueShiftSpeedSlider->Render()})
+                vbox({ text("Hue Shift Speed"), hueShiftSpeedSlider->Render()}),
+                filler(),
+                text(infoText)
         }) | border | flex;
     });
 
