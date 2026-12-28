@@ -50,6 +50,7 @@ int main(int argc, char* argv[]) {
     std::mt19937 gen(rd());
 
     Box bounds;
+    Box canvasBounds;
     auto fluidRenderer = Renderer([&] {
         int numCellsX = std::max(0, bounds.x_max - bounds.x_min + 1);
         int numCellsY = std::max(0, bounds.y_max - bounds.y_min + 1);
@@ -78,7 +79,7 @@ int main(int argc, char* argv[]) {
         }
 
         // draw grid
-        auto c = Canvas(renderSize * 2, renderSize * 4);
+        auto c = Canvas(renderSize * 2, renderSize * 2);
         for (int y = 0; y < renderSize / 2; y++) {
             for (int x = 0; x < renderSize; x++) {
                 c.DrawText(x*2, y*4, "▀", [&] (Pixel& p) {
@@ -88,7 +89,7 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        return vbox(canvas(std::move(c))) | flex | reflect(bounds);
+        return canvas(std::move(c)) | reflect(canvasBounds) | center | flex | reflect(bounds) | bgcolor(Color::RGB(0, 0, 0));
     });
 
     // mouse interaction
@@ -108,8 +109,8 @@ int main(int argc, char* argv[]) {
         }
         if (m.motion == Mouse::Moved && isMouseDown) {
             // mouse coordinates relative to canvas
-            int mouseX = m.x - bounds.x_min;
-            int mouseY = m.y - bounds.y_min;
+            int mouseX = m.x - canvasBounds.x_min;
+            int mouseY = m.y - canvasBounds.y_min;
 
             int x = fluidSim->screenToWorldX(mouseX, renderSize);
             int y = fluidSim->screenToWorldX(mouseY * 2, renderSize);
